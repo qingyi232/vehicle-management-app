@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">智行车辆识别</string>
+
+    <!-- 通用 -->
+    <string name="loading">加载中…</string>
+    <string name="confirm">确定</string>
+    <string name="cancel">取消</string>
+    <string name="delete">删除</string>
+    <string name="search">搜索</string>
+    <string name="no_data">暂无数据</string>
+    <string name="network_error">网络连接失败，请检查网络</string>
+
+    <!-- 登录注册 -->
+    <string name="login">登录</string>
+    <string name="register">注册</string>
+    <string name="username">用户名</string>
+    <string name="password">密码</string>
+    <string name="nickname">昵称</string>
+    <string name="hint_username">请输入用户名</string>
+    <string name="hint_password">请输入密码</string>
+    <string name="hint_nickname">请输入昵称</string>
+    <string name="no_account">还没有账号？立即注册</string>
+    <string name="has_account">已有账号？立即登录</string>
+    <string name="login_success">登录成功</string>
+    <string name="register_success">注册成功</string>
+
+    <!-- 底部导航 -->
+    <string name="nav_home">首页</string>
+    <string name="nav_recognize">识别</string>
+    <string name="nav_records">记录</string>
+    <string name="nav_profile">我的</string>
+
+    <!-- 识别功能 -->
+    <string name="recognize_plate">车牌识别</string>
+    <string name="recognize_vehicle">品牌识别</string>
+    <string name="recognize_vin">VIN码识别</string>
+    <string name="recognize_license">行驶证识别</string>
+    <string name="take_photo">拍照</string>
+    <string name="choose_album">从相册选择</string>
+    <string name="start_recognize">开始识别</string>
+    <string name="recognizing">识别中…</string>
+    <string name="recognize_success">识别成功</string>
+    <string name="recognize_fail">识别失败</string>
+
+    <!-- 记录 -->
+    <string name="record_detail">识别详情</string>
+    <string name="record_list">识别记录</string>
+    <string name="hint_search">搜索车牌号/品牌/VIN码</string>
+    <string name="delete_confirm">确定要删除这条记录吗？</string>
+    <string name="delete_success">删除成功</string>
+
+    <!-- 个人中心 -->
+    <string name="profile">个人中心</string>
+    <string name="edit_profile">编辑资料</string>
+    <string name="phone">手机号</string>
+    <string name="hint_phone">请输入手机号</string>
+    <string name="logout">退出登录</string>
+    <string name="logout_confirm">确定要退出登录吗？</string>
+    <string name="total_records">识别总数</string>
+    <string name="save_success">保存成功</string>
+</resources>

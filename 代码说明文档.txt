@@ -1,0 +1,491 @@
+================================================================================
+          智行车辆识别管理系统 - 代码说明文档
+================================================================================
+
+一、项目概述
+================================================================================
+
+  项目名称：智行车辆识别管理系统
+  开发工具：Android Studio + Python Flask
+  前端技术：Java + Android SDK + Retrofit + Glide + Material Design
+  后端技术：Python Flask + SQLite + 百度AI开放平台
+  通信方式：RESTful API（JSON格式）
+  识别引擎：百度AI（车牌识别、车型识别、VIN码识别、行驶证识别）
+
+
+二、项目目录结构
+================================================================================
+
+  VehicleApp/
+  ├── backend/                          # Python Flask 后端
+  │   ├── app.py                        # 主入口，Flask应用启动文件
+  │   ├── config.py                     # 配置文件（数据库、百度AI Key、端口）
+  │   ├── models.py                     # 数据库模型（建表、连接）
+  │   ├── init_data.py                  # 示例数据初始化脚本
+  │   ├── requirements.txt              # Python依赖清单
+  │   ├── routes/                       # API路由模块
+  │   │   ├── auth.py                   # 认证路由（登录、注册）
+  │   │   ├── recognize.py              # 识别路由（4种识别接口）
+  │   │   ├── records.py                # 记录路由（CRUD + 统计）
+  │   │   ├── user.py                   # 用户路由（查询、修改资料）
+  │   │   └── entry.py                  # 车辆出入记录路由
+  │   └── services/                     # 业务服务层
+  │       └── baidu_ai.py               # 百度AI接口封装（4种识别）
+  │
+  ├── app/                              # Android 前端
+  │   ├── build.gradle                  # App级构建配置
+  │   └── src/main/
+  │       ├── AndroidManifest.xml       # 应用清单（权限、Activity声明）
+  │       ├── java/com/vehicle/recognition/
+  │       │   ├── App.java              # Application类
+  │       │   ├── activity/             # 所有Activity（界面）
+  │       │   ├── adapter/              # RecyclerView适配器
+  │       │   ├── api/                  # 网络请求（Retrofit）
+  │       │   ├── model/                # 数据模型类
+  │       │   └── utils/                # 工具类
+  │       └── res/                      # 资源文件
+  │           ├── layout/               # 布局XML（16个）
+  │           ├── drawable/             # 图形资源
+  │           ├── values/               # 颜色、字符串、样式
+  │           └── xml/                  # FileProvider配置
+  │
+  ├── build.gradle                      # 项目级构建配置
+  ├── settings.gradle                   # Gradle设置
+  ├── gradle.properties                 # Gradle属性
+  └── gradle/wrapper/                   # Gradle Wrapper
+
+
+三、后端代码详解
+================================================================================
+
+【3.1 app.py —— 主入口文件】
+
+  功能：创建Flask应用，注册所有蓝图（路由模块），启动服务
+  
+  核心逻辑：
+    1. 创建 Flask 实例，启用 CORS 跨域
+    2. 注册5个蓝图：auth_bp, recognize_bp, records_bp, user_bp, entry_bp
+    3. 提供 /uploads/<filename> 静态文件访问（识别图片）
+    4. 启动时自动调用 init_db() 建表 + init_sample_data() 插入示例数据
+
+  启动命令：python app.py
+  监听地址：0.0.0.0:5000（所有网卡，局域网可访问）
+
+
+【3.2 config.py —— 配置文件】
+
+  包含所有可配置项：
+    - DATABASE：SQLite数据库文件路径
+    - UPLOAD_FOLDER：上传图片存储目录
+    - BAIDU_OCR_API_KEY / SECRET_KEY：百度文字识别Key（车牌/VIN/行驶证）
+    - BAIDU_IMAGE_API_KEY / SECRET_KEY：百度图像识别Key（车型识别）
+    - 4个百度API接口URL
+    - PORT / HOST：服务端口和监听地址
+
+
+【3.3 models.py —— 数据库模型】
+
+  数据库：SQLite（轻量级，无需安装数据库服务器）
+  
+  3张数据表：
+
+  ┌─────────────────────────────────────────────────────────┐
+  │ users 用户表                                            │
+  ├─────────────┬──────────┬───────────────────────────────┤
+  │ id          │ INTEGER  │ 主键自增                      │
+  │ username    │ TEXT     │ 用户名（唯一）                │
+  │ password_hash│ TEXT    │ 密码哈希（Werkzeug加密）      │
+  │ nickname    │ TEXT     │ 昵称                          │
+  │ phone       │ TEXT     │ 手机号                        │
+  │ avatar_url  │ TEXT     │ 头像URL                       │
+  │ created_at  │ TIMESTAMP│ 创建时间                      │
+  └─────────────┴──────────┴───────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────┐
+  │ records 识别记录表                                      │
+  ├─────────────┬──────────┬───────────────────────────────┤
+  │ id          │ INTEGER  │ 主键自增                      │
+  │ user_id     │ INTEGER  │ 外键→users.id                 │
+  │ type        │ TEXT     │ 识别类型(plate/vehicle/vin/    │
+  │             │          │ license)                       │
+  │ image_url   │ TEXT     │ 识别图片路径                  │
+  │ result_json │ TEXT     │ 百度AI原始返回JSON             │
+  │ plate_number│ TEXT     │ 车牌号                        │
+  │ brand       │ TEXT     │ 品牌                          │
+  │ vehicle_type│ TEXT     │ 车辆类型                      │
+  │ vin_code    │ TEXT     │ VIN码                         │
+  │ owner_name  │ TEXT     │ 车主姓名                      │
+  │ register_date│TEXT     │ 注册日期                      │
+  │ created_at  │ TIMESTAMP│ 创建时间                      │
+  └─────────────┴──────────┴───────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────┐
+  │ entry_records 车辆出入记录表                            │
+  ├─────────────┬──────────┬───────────────────────────────┤
+  │ id          │ INTEGER  │ 主键自增                      │
+  │ user_id     │ INTEGER  │ 外键→users.id                 │
+  │ plate_number│ TEXT     │ 车牌号                        │
+  │ entry_time  │ TIMESTAMP│ 入场时间                      │
+  │ exit_time   │ TIMESTAMP│ 出场时间（可为空）            │
+  │ image_url   │ TEXT     │ 抓拍图片                      │
+  │ location    │ TEXT     │ 出入口位置                    │
+  │ status      │ TEXT     │ 状态(in=在场/out=已出场)      │
+  │ created_at  │ TIMESTAMP│ 创建时间                      │
+  └─────────────┴──────────┴───────────────────────────────┘
+
+  关键函数：
+    - get_db()：获取数据库连接（启用外键约束）
+    - init_db()：创建所有表（IF NOT EXISTS，幂等操作）
+    - dict_from_row()：将sqlite3.Row转为Python字典
+
+
+【3.4 routes/auth.py —— 认证路由】
+
+  POST /api/register  注册
+    请求：{"username": "xxx", "password": "xxx", "nickname": "xxx"}
+    逻辑：检查用户名是否存在 → Werkzeug加密密码 → 插入数据库
+    返回：用户信息（id, username, nickname等）
+
+  POST /api/login  登录
+    请求：{"username": "xxx", "password": "xxx"}
+    逻辑：查询用户 → Werkzeug验证密码哈希
+    返回：用户信息
+
+
+【3.5 routes/recognize.py —— 识别路由】
+
+  4个识别接口，统一流程：
+    接收图片(multipart) → 保存到uploads/ → 调用百度AI → 存入records表 → 返回结果
+
+  POST /api/recognize/plate     车牌识别
+  POST /api/recognize/vehicle   品牌/车型识别
+  POST /api/recognize/vin       VIN码识别
+  POST /api/recognize/license   行驶证识别
+
+  请求格式：multipart/form-data
+    - image: 图片文件
+    - user_id: 用户ID
+    - type: 识别类型
+
+
+【3.6 routes/records.py —— 记录路由】
+
+  GET  /api/records/<user_id>          获取记录列表
+    支持参数：keyword(搜索)、type(筛选)、page(页码)、page_size(每页数)
+    返回：{total: 总数, records: [记录数组]}
+
+  GET  /api/records/detail/<id>        获取记录详情
+
+  DELETE /api/records/<id>             删除记录
+
+  GET  /api/statistics?user_id=x       获取统计数据
+    返回：{total, plate_count, vehicle_count, vin_count, license_count}
+
+
+【3.7 routes/user.py —— 用户路由】
+
+  GET  /api/user/<id>                  获取用户信息
+  PUT  /api/user/<id>                  修改用户资料（昵称、手机号）
+
+
+【3.8 routes/entry.py —— 车辆出入记录路由】
+
+  GET    /api/entry_records            获取出入记录列表
+    支持参数：user_id、status(in/out)、page、page_size
+
+  POST   /api/entry_records            创建入场记录
+    请求：{"user_id": 1, "plate_number": "京A12345", "location": "主入口"}
+
+  PUT    /api/entry_records/<id>/exit   车辆出场（更新status和exit_time）
+
+  DELETE /api/entry_records/<id>        删除出入记录
+
+
+【3.9 services/baidu_ai.py —— 百度AI封装】
+
+  核心设计：文字识别和图像识别使用不同的API Key，分别缓存token
+
+  4个识别函数：
+
+  recognize_plate(image_data)
+    调用：百度OCR车牌识别API
+    URL：/rest/2.0/ocr/v1/license_plate
+    参数：multi_detect=true（支持多车牌）
+    返回：{plate_number, plate_color, confidence}
+
+  recognize_vehicle(image_data)
+    调用：百度图像识别车型API
+    URL：/rest/2.0/image-classify/v1/car
+    参数：top_num=3, baike_num=1
+    返回：{brand, model, vehicle_type, year, color, confidence}
+    特殊处理：从车型名称智能推断车辆类型（轿车/SUV/MPV等）
+
+  recognize_vin(image_data)
+    调用：百度OCR VIN码识别API
+    URL：/rest/2.0/ocr/v1/vin_code
+    返回：{vin_code, confidence}
+
+  recognize_driving_license(image_data)
+    调用：百度OCR行驶证识别API
+    URL：/rest/2.0/ocr/v1/vehicle_license
+    返回：{plate_number, vehicle_type, owner, address, model,
+           vin, engine_number, register_date, issue_date, use_nature}
+
+
+【3.10 init_data.py —— 示例数据】
+
+  首次启动时自动插入：
+    - 2个用户：admin(管理员)、user1(张三)
+    - 12条识别记录（每用户6条，覆盖4种识别类型）
+    - 6条车辆出入记录（含在场和已出场状态）
+  
+  所有图片使用 Unsplash 在线图片URL
+
+
+四、Android 前端代码详解
+================================================================================
+
+【4.1 13个Activity（界面）一览】
+
+  ┌───┬──────────────────────────┬──────────────────────────┐
+  │ # │ Activity                 │ 功能说明                 │
+  ├───┼──────────────────────────┼──────────────────────────┤
+  │ 1 │ SplashActivity           │ 欢迎页，2秒后自动跳转   │
+  │ 2 │ LoginActivity            │ 登录页，调用后端验证     │
+  │ 3 │ RegisterActivity         │ 注册页，调用后端创建账号 │
+  │ 4 │ MainActivity             │ 主页，底部4Tab导航       │
+  │ 5 │ ImportActivity           │ 图片导入（拍照+相册）    │
+  │ 6 │ PlateResultActivity      │ 车牌识别结果展示         │
+  │ 7 │ BrandResultActivity      │ 品牌识别结果展示         │
+  │ 8 │ VinActivity              │ VIN码识别结果展示        │
+  │ 9 │ LicenseActivity          │ 行驶证识别结果展示       │
+  │10 │ RecordListActivity       │ 识别记录列表（独立页）   │
+  │11 │ RecordDetailActivity     │ 记录详情页               │
+  │12 │ ProfileActivity          │ 个人资料编辑页           │
+  │13 │ EntryRecordsActivity     │ 车辆出入记录管理页       │
+  └───┴──────────────────────────┴──────────────────────────┘
+
+
+【4.2 MainActivity —— 主界面（核心）】
+
+  布局：activity_main.xml
+  结构：FrameLayout(内容区) + BottomNavigationView(底部导航)
+
+  4个Tab页（通过动态加载布局实现，非Fragment）：
+    - 首页(fragment_home.xml)：统计卡片5个 + 饼图 + 快捷识别4入口
+                               + 车辆出入记录入口 + 最近识别列表
+    - 识别(fragment_recognize.xml)：4种识别功能入口
+    - 记录(fragment_records.xml)：搜索 + 类型筛选标签 + RecyclerView列表
+    - 我的(fragment_profile.xml)：头像 + 用户信息 + 统计 + 设置项
+
+  关键方法：
+    showHome()      加载首页，绑定统计数据和饼图
+    showRecognize()  加载识别页，绑定4个识别入口点击事件
+    showRecords()    加载记录页，初始化筛选标签和分页加载
+    showProfile()    加载个人中心，加载用户信息和统计
+
+
+【4.3 ImportActivity —— 图片导入界面】
+
+  布局：activity_import.xml
+  功能：
+    - 拍照：调用系统相机，通过FileProvider保存图片
+    - 相册：调用系统图片选择器
+    - 开始识别：将图片上传到后端，调用对应识别API
+    - 识别成功后跳转到对应结果页
+
+  权限处理：
+    - CAMERA权限（运行时申请）
+    - READ_MEDIA_IMAGES / READ_EXTERNAL_STORAGE（运行时申请）
+
+
+【4.4 4个结果Activity】
+
+  PlateResultActivity：显示车牌号码、车牌颜色、置信度
+  BrandResultActivity：显示品牌、车型、年款、车辆类型、置信度
+  VinActivity：显示VIN码、置信度
+  LicenseActivity：显示号牌号码、车辆类型、所有人、住址、
+                   品牌型号、注册日期、发证日期、使用性质
+
+  共用布局：activity_result.xml（动态填充内容）
+
+
+【4.5 EntryRecordsActivity —— 车辆出入记录】
+
+  布局：activity_entry_records.xml
+  功能：
+    - 顶部筛选标签：全部/在场/已出场
+    - RecyclerView列表展示出入记录
+    - 右上角\"+ 入场\"按钮：弹出对话框输入车牌号创建入场记录
+    - 点击在场记录：确认出场（更新状态和出场时间）
+    - 长按记录：删除
+
+
+【4.6 adapter/ —— RecyclerView适配器】
+
+  RecordAdapter.java
+    用于：识别记录列表
+    功能：显示记录图片、类型标签、摘要信息、时间
+    交互：点击→详情页，长按→删除确认
+    方法：setData()替换数据，addData()追加数据（分页用）
+
+  EntryAdapter.java
+    用于：车辆出入记录列表
+    功能：显示抓拍图、车牌号、状态标签、位置、时间
+    交互：点击在场记录→出场确认，长按→删除
+
+
+【4.7 api/ —— 网络请求层】
+
+  RetrofitClient.java
+    单例模式创建Retrofit实例
+    BASE_URL：http://10.0.2.2:5000/（模拟器）
+    配置：30秒超时，OkHttp日志拦截器（调试用）
+
+  ApiService.java
+    定义所有API接口（Retrofit注解方式）：
+    - 认证：register(), login()
+    - 用户：getUser(), updateUser()
+    - 识别：recognizePlate(), recognizeVehicle(), recognizeVin(),
+            recognizeLicense()
+    - 记录：getRecords(), getRecordDetail(), deleteRecord()
+    - 统计：getStatistics()
+    - 出入：getEntryRecords(), createEntryRecord(), exitRecord(),
+            deleteEntryRecord()
+
+
+【4.8 model/ —— 数据模型】
+
+  ApiResponse<T>    通用API响应包装（code, msg, data）
+  User              用户信息
+  RecordItem        识别记录项
+  RecordListData    记录列表（含total和records数组）
+  RecognizeResult   识别结果
+  Statistics        统计数据（5个计数）
+  EntryRecord       出入记录项
+  EntryListData     出入记录列表
+
+  所有模型使用 @SerializedName 注解映射JSON字段
+
+
+【4.9 utils/ —— 工具类】
+
+  SpUtils.java      SharedPreferences封装（保存/读取登录状态和用户ID）
+  ToastUtils.java   Toast封装（防止重复弹出）
+  UrlUtils.java     URL处理（将相对路径转为完整URL）
+  PieChartView.java 自定义饼图控件（Canvas绘制，无第三方依赖）
+
+
+五、16个布局文件说明
+================================================================================
+
+  ┌───┬────────────────────────────┬──────────────────────────────┐
+  │ # │ 布局文件                   │ 用途                         │
+  ├───┼────────────────────────────┼──────────────────────────────┤
+  │ 1 │ activity_splash.xml        │ 欢迎页（Logo + 应用名）      │
+  │ 2 │ activity_login.xml         │ 登录页（输入框 + 登录按钮）  │
+  │ 3 │ activity_register.xml      │ 注册页（3个输入框 + 注册按钮）│
+  │ 4 │ activity_main.xml          │ 主页框架（内容区 + 底部导航）│
+  │ 5 │ fragment_home.xml          │ 首页Tab（统计+饼图+快捷入口）│
+  │ 6 │ fragment_recognize.xml     │ 识别Tab（4种识别入口卡片）   │
+  │ 7 │ fragment_records.xml       │ 记录Tab（搜索+筛选+列表）    │
+  │ 8 │ fragment_profile.xml       │ 我的Tab（头像+信息+设置）    │
+  │ 9 │ activity_import.xml        │ 图片导入（预览+拍照+相册）   │
+  │10 │ activity_result.xml        │ 识别结果展示（通用模板）     │
+  │11 │ activity_record_list.xml   │ 记录列表（独立页面版）       │
+  │12 │ activity_record_detail.xml │ 记录详情                     │
+  │13 │ activity_profile.xml       │ 个人资料编辑                 │
+  │14 │ activity_entry_records.xml │ 车辆出入记录管理             │
+  │15 │ item_record.xml            │ 识别记录列表项（RecyclerView）│
+  │16 │ item_entry.xml             │ 出入记录列表项（RecyclerView）│
+  └───┴────────────────────────────┴──────────────────────────────┘
+
+
+六、第三方依赖说明
+================================================================================
+
+【Android 端依赖】（app/build.gradle）
+
+  ┌──────────────────────────────┬──────────┬──────────────────────┐
+  │ 依赖库                       │ 版本     │ 用途                 │
+  ├──────────────────────────────┼──────────┼──────────────────────┤
+  │ appcompat                    │ 1.6.1    │ 向下兼容支持库       │
+  │ material                     │ 1.11.0   │ Material Design组件  │
+  │ constraintlayout             │ 2.1.4    │ 约束布局             │
+  │ recyclerview                 │ 1.3.2    │ 列表控件             │
+  │ cardview                     │ 1.0.0    │ 卡片控件             │
+  │ swiperefreshlayout           │ 1.1.0    │ 下拉刷新             │
+  │ retrofit2                    │ 2.9.0    │ HTTP网络请求框架     │
+  │ converter-gson               │ 2.9.0    │ JSON解析转换器       │
+  │ okhttp3                      │ 4.12.0   │ HTTP客户端           │
+  │ logging-interceptor          │ 4.12.0   │ 网络日志拦截器       │
+  │ gson                         │ 2.10.1   │ JSON序列化/反序列化  │
+  │ glide                        │ 4.16.0   │ 图片加载和缓存       │
+  │ circleimageview              │ 3.1.0    │ 圆形头像控件         │
+  └──────────────────────────────┴──────────┴──────────────────────┘
+
+【Python 后端依赖】（backend/requirements.txt）
+
+  ┌──────────────────┬──────────────────────────────────────────┐
+  │ Flask            │ Web框架，处理HTTP请求和路由              │
+  │ flask-cors       │ 跨域资源共享支持                        │
+  │ requests         │ HTTP客户端，调用百度AI接口               │
+  │ Werkzeug         │ 密码哈希加密（Flask内置依赖）            │
+  └──────────────────┴──────────────────────────────────────────┘
+
+
+七、数据流转说明
+================================================================================
+
+  以「车牌识别」为例，完整数据流：
+
+  用户操作          Android端                    后端                  百度AI
+  ─────────────────────────────────────────────────────────────────────────
+  1.选择图片    ImportActivity
+                    ↓
+  2.点击识别    Retrofit POST ──────→ /api/recognize/plate
+                multipart/form-data       ↓
+                (image + user_id)    保存图片到 uploads/
+                                          ↓
+                                    调用 baidu_ai.py ──────→ 百度车牌识别API
+                                    recognize_plate()         license_plate
+                                          ↓                       ↓
+                                    解析返回结果 ←──────── {words_result}
+                                          ↓
+                                    存入 records 表
+                                          ↓
+  3.显示结果    PlateResultActivity ←── JSON响应
+                显示车牌号、颜色、       {plate_number,
+                置信度                    plate_color,
+                                          confidence}
+
+
+八、构建配置说明
+================================================================================
+
+  Gradle版本：8.5（gradle-wrapper.properties）
+  AGP版本：8.2.0（build.gradle）
+  compileSdk：34（Android 14）
+  minSdk：24（Android 7.0，覆盖95%+设备）
+  targetSdk：34
+  Java版本：1.8（sourceCompatibility）
+  JDK要求：17 ~ 21
+
+
+九、安全设计说明
+================================================================================
+
+  1. 密码安全：使用 Werkzeug 的 generate_password_hash / check_password_hash
+     采用 PBKDF2 算法加盐哈希，数据库不存储明文密码
+
+  2. 网络安全：AndroidManifest.xml 中配置 usesCleartextTraffic=true
+     允许HTTP明文传输（开发环境），生产环境应改为HTTPS
+
+  3. 文件安全：上传图片使用UUID重命名，防止文件名冲突和路径遍历
+
+  4. 数据库安全：使用参数化查询，防止SQL注入
+
+
+================================================================================
+  代码说明文档 —— 完
+================================================================================

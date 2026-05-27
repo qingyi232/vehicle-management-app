@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 车辆图标简化版 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,60 L30,48 L36,36 L72,36 L78,48 L78,60 L78,66 C78,68 76,70 74,70 L70,70 C68,70 66,68 66,66 L66,64 L42,64 L42,66 C42,68 40,70 38,70 L34,70 C32,70 30,68 30,66 Z M38,54 C40.2,54 42,52.2 42,50 C42,47.8 40.2,46 38,46 C35.8,46 34,47.8 34,50 C34,52.2 35.8,54 38,54 Z M70,54 C72.2,54 74,52.2 74,50 C74,47.8 72.2,46 70,46 C67.8,46 66,47.8 66,50 C66,52.2 67.8,54 70,54 Z M36.5,44 L71.5,44 L68,36 L40,36 Z" />
+</vector>
